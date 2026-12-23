@@ -37,6 +37,7 @@ import {
 import { areColorSettingsEqual } from '../utils/color';
 import { MaterialEditor } from './MaterialEditor';
 import { GradientEditor } from './GradientEditor';
+import { ExperimentalDisplayText } from './ExperimentalDisplayText';
 
 interface RightPanelProps {
   selectedTarget: SelectedTarget;
@@ -286,9 +287,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
       >
         <div className="flex items-center gap-2 min-w-0">
           <GripHorizontal size={14} className="opacity-45 shrink-0" />
-          <span className="text-xs font-extrabold tracking-[0.06em] uppercase font-display truncate">
-            INSPECTEUR
-          </span>
+          <ExperimentalDisplayText text="Inspecteur" height={18} />
           {isStrokeEditMode && (
             <span className="text-[9px] px-1.5 py-0.5 rounded-full border border-current/30 font-mono-code shrink-0">
               {selectedStrokes.length > 1
@@ -315,8 +314,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             {/* 1. PINCEAUX (8 distinct 3D stroke profile styles with minimalist SVG previews) */}
             <section className={`px-4 py-3.5 border-b ${borderLine}`}>
               <div className="flex items-center justify-between mb-2.5">
-                <label className="text-xs font-extrabold tracking-[0.06em] uppercase font-display">
-                  PINCEAUX
+                <label className="flex items-center">
+                  <ExperimentalDisplayText text="Pinceaux" height={16} />
                 </label>
                 {resolved.profile === 'mixed' && (
                   <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded border border-current/30 opacity-75">
@@ -355,8 +354,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             <section className={`px-4 py-3.5 border-b ${borderLine} space-y-3`}>
               <div>
                 <div className="flex justify-between items-center mb-1">
-                  <label className="text-xs font-extrabold tracking-[0.06em] uppercase font-display">
-                    VOLUME
+                  <label className="flex items-center">
+                    <ExperimentalDisplayText text="Volume" height={16} />
                   </label>
                   <span className="text-[10px] opacity-75 font-mono-code">
                     {resolved.volume === 'mixed'
@@ -386,8 +385,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
 
               <div>
                 <div className="flex justify-between items-center mb-1">
-                  <label className="text-xs font-extrabold tracking-[0.06em] uppercase font-display">
-                    LISSAGE
+                  <label className="flex items-center">
+                    <ExperimentalDisplayText text="Lissage" height={16} />
                   </label>
                   <span className="text-[10px] opacity-75 font-mono-code">
                     {resolved.smoothing === 'mixed'

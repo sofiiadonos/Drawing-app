@@ -25,6 +25,7 @@ import { getPresetDefaultParams } from './engine/materials';
 import { LeftToolbar } from './components/LeftToolbar';
 import { RightPanel } from './components/RightPanel';
 import { ExportModal } from './components/ExportModal';
+import { ExperimentalDisplayText } from './components/ExperimentalDisplayText';
 import { EyeOff } from 'lucide-react';
 
 export default function App() {
@@ -366,8 +367,8 @@ export default function App() {
             }`}
           >
             <div className="flex items-center gap-3">
-              <h1 className="text-base sm:text-lg font-extrabold tracking-[0.06em] uppercase font-display leading-none">
-                3D RAWING
+              <h1 className="flex items-center leading-none">
+                <ExperimentalDisplayText text="3D RAWING" height={24} />
               </h1>
             </div>
 

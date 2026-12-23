@@ -34,6 +34,7 @@ import {
   MATERIAL_PRESET_META,
   saveCustomPresets,
 } from '../engine/materials';
+import { ExperimentalDisplayText } from './ExperimentalDisplayText';
 
 interface MaterialEditorProps {
   preset: MaterialPreset | 'mixed';
@@ -231,9 +232,7 @@ export const MaterialEditor: React.FC<MaterialEditorProps> = ({
       {/* Section Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5">
-          <span className="text-xs font-extrabold tracking-[0.06em] uppercase font-display">
-            MATÉRIAUX
-          </span>
+          <ExperimentalDisplayText text="Matériaux" height={16} />
           {(isMixedPreset || isMixedParams) && (
             <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded border border-current/30 opacity-75">
               —

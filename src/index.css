@@ -19,7 +19,8 @@
 .font-display {
   font-family: 'Syne', 'Plus Jakarta Sans', system-ui, sans-serif;
   font-weight: 800;
-  letter-spacing: 0.04em;
+  letter-spacing: -0.02em;
+  text-transform: lowercase;
   font-synthesis: none;
 }
 

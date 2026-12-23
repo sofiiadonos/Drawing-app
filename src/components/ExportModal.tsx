@@ -8,6 +8,7 @@
 
 import React, { useState } from 'react';
 import { X, Image as ImageIcon, Box, Layers, Download, Check } from 'lucide-react';
+import { ExperimentalDisplayText } from './ExperimentalDisplayText';
 
 interface ExportModalProps {
   isOpen: boolean;
@@ -55,8 +56,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       <div className="w-[430px] max-w-[94vw] bg-white border border-black rounded-[24px] shadow-2xl overflow-hidden flex flex-col text-black">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-black">
-          <h2 className="text-sm font-extrabold tracking-[0.06em] uppercase font-display">
-            EXPORTER LE DESSIN
+          <h2 className="flex items-center leading-none">
+            <ExperimentalDisplayText text="Exporter le dessin" height={20} />
           </h2>
           <button
             type="button"
