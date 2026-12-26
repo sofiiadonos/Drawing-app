@@ -1,12 +1,13 @@
 /**
  * @file App.tsx
  * Main application container for 3D RAWING.
- * Houses:
- *  - Header with geometric "3D RAWING" title
- *  - Left toolbar: Undo, Redo, Select (default), Pen, Object-Deletion (Trash), Move/Rotate, Day/Night, Preview, Download
- *  - Clean uncluttered 3D canvas with automated studio lighting and grid
- *  - Floating, draggable Right Inspecteur with editable materials, SVG profile previews,
- *    and multi-stop gradient colors
+ * Features:
+ *  - Borderless full-viewport 3D studio (outer framing box removed; Eye preview kept)
+ *  - Header with geometric "3D RAWING" title, Axe X/Y/Z viewpoint switcher,
+ *    and Background Color picker
+ *  - Left toolbar: Undo, Redo, Select/Move, Pen, Delete, Orbit, Theme, Eye, Export
+ *  - Floating draggable Inspecteur for editing strokes, materials (Nuage 3D),
+ *    gradients, mirror flip & duplicate
  */
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
@@ -28,18 +29,36 @@ import { ExportModal } from './components/ExportModal';
 import { ExperimentalDisplayText } from './components/ExperimentalDisplayText';
 import { EyeOff } from 'lucide-react';
 
+const BG_SWATCHES = [
+  { hex: '#ffffff', label: 'Blanc Studio' },
+  { hex: '#f5f2eb', label: 'Crème Doux' },
+  { hex: '#e5e7eb', label: 'Gris Clair' },
+  { hex: '#dbeafe', label: 'Ciel Pâle' },
+  { hex: '#fce7f3', label: 'Rose Poudré' },
+  { hex: '#1e293b', label: 'Ardoise' },
+  { hex: '#18181b', label: 'Charbon' },
+  { hex: '#0e0f14', label: 'Nuit Noire' },
+];
+
 export default function App() {
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneEngineRef = useRef<SceneEngine | null>(null);
   const historyManagerRef = useRef<HistoryManager>(new HistoryManager(60));
+  const bgPopoverRef = useRef<HTMLDivElement>(null);
 
   // Tool state — Selection cursor arrow active by default on load
   const [activeTool, setActiveTool] = useState<ToolType>('select');
+  const [activeAxisView, setActiveAxisView] = useState<string | null>('z');
   const [selectedTarget, setSelectedTarget] = useState<SelectedTarget>(null);
   const [selectedStrokes, setSelectedStrokes] = useState<StrokeData[]>([]);
 
-  // Theme & Preview Presentation Mode
+  // Theme (UI chrome) & Independent Canvas Background Color
   const [theme, setTheme] = useState<ThemeMode>('day');
+  const [backgroundColor, setBackgroundColor] = useState<string>('#ffffff');
+  const [bgHexDraft, setBgHexDraft] = useState<string>('#ffffff');
+  const [isBgPopoverOpen, setIsBgPopoverOpen] = useState<boolean>(false);
+
+  // Preview Presentation Mode (Eye icon)
   const [isPreviewMode, setIsPreviewMode] = useState<boolean>(false);
 
   // Scene Stats
@@ -102,31 +121,68 @@ export default function App() {
     };
   }, []);
 
-  // Sync active tool
+  // Sync active tool & background color with engine
   useEffect(() => {
-    if (!sceneEngineRef.current) return;
-    sceneEngineRef.current.setTool(activeTool);
+    sceneEngineRef.current?.setTool(activeTool);
   }, [activeTool]);
 
-  // Theme toggle
+  useEffect(() => {
+    sceneEngineRef.current?.setBackgroundColor(backgroundColor);
+  }, [backgroundColor]);
+
+  // Close background popover on click outside or Escape
+  useEffect(() => {
+    if (!isBgPopoverOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (bgPopoverRef.current && !bgPopoverRef.current.contains(e.target as Node)) {
+        setIsBgPopoverOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsBgPopoverOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isBgPopoverOpen]);
+
+  // Theme toggle — also switches canvas background to night/day (customizable anytime via Fond picker)
   const handleToggleTheme = () => {
     const nextTheme: ThemeMode = theme === 'day' ? 'night' : 'day';
+    const nextBg = nextTheme === 'night' ? '#0e0f14' : '#ffffff';
     setTheme(nextTheme);
-    if (sceneEngineRef.current) {
-      sceneEngineRef.current.setTheme(nextTheme);
+    setBackgroundColor(nextBg);
+    setBgHexDraft(nextBg);
+    sceneEngineRef.current?.setBackgroundColor(nextBg);
+    sceneEngineRef.current?.setTheme(nextTheme);
+  };
+
+  // Preview / Final View presentation toggle (Eye button)
+  const handleTogglePreview = useCallback(() => {
+    setIsPreviewMode((prev) => {
+      const next = !prev;
+      sceneEngineRef.current?.setPreviewMode(next);
+      return next;
+    });
+  }, []);
+
+  const handleApplyBackgroundColor = (hex: string) => {
+    const normalized = hex.startsWith('#') ? hex : `#${hex}`;
+    if (/^#[0-9a-fA-F]{6}$/.test(normalized)) {
+      setBackgroundColor(normalized.toLowerCase());
+      setBgHexDraft(normalized.toLowerCase());
     }
   };
 
-  // Preview / Final View presentation toggle
-  const handleTogglePreview = () => {
-    const nextPreview = !isPreviewMode;
-    setIsPreviewMode(nextPreview);
-    if (sceneEngineRef.current) {
-      sceneEngineRef.current.setPreviewMode(nextPreview);
-    }
+  const handleSelectAxisView = (axis: 'x' | 'y' | 'z') => {
+    const nextView = sceneEngineRef.current?.setCameraView(axis);
+    if (nextView) setActiveAxisView(nextView);
   };
 
-  // Undo / Redo operations
+  // Undo / Redo operations (supports add_stroke, add_strokes, delete_strokes, move_strokes, modify_strokes)
   const handleUndo = useCallback(() => {
     const engine = sceneEngineRef.current;
     const history = historyManagerRef.current;
@@ -137,8 +193,16 @@ export default function App() {
 
     if (action.type === 'add_stroke') {
       engine.deleteStrokes([action.stroke.id], false);
+    } else if (action.type === 'add_strokes') {
+      engine.deleteStrokes(
+        action.strokes.map((s) => s.id),
+        false
+      );
     } else if (action.type === 'delete_strokes') {
       engine.restoreStrokes(action.strokes);
+    } else if (action.type === 'move_strokes') {
+      engine.setObjectOffsets(action.strokeIds, action.beforeOffsets);
+      setSelectedStrokes(engine.getSelectedStrokes());
     } else if (action.type === 'modify_strokes') {
       action.strokeIds.forEach((id, index) => {
         const beforeProps = action.before[index];
@@ -160,11 +224,16 @@ export default function App() {
 
     if (action.type === 'add_stroke') {
       engine.restoreStrokes([action.stroke]);
+    } else if (action.type === 'add_strokes') {
+      engine.restoreStrokes(action.strokes);
     } else if (action.type === 'delete_strokes') {
       engine.deleteStrokes(
         action.strokes.map((s) => s.id),
         false
       );
+    } else if (action.type === 'move_strokes') {
+      engine.setObjectOffsets(action.strokeIds, action.afterOffsets);
+      setSelectedStrokes(engine.getSelectedStrokes());
     } else if (action.type === 'modify_strokes') {
       action.strokeIds.forEach((id, index) => {
         const afterProps = action.after[index];
@@ -179,7 +248,11 @@ export default function App() {
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
         return;
       }
 
@@ -203,7 +276,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleUndo, handleRedo, isPreviewMode]);
+  }, [handleUndo, handleRedo, isPreviewMode, handleTogglePreview]);
 
   // Stroke Inspector Handlers (with batched/debounced history commits)
   const commitPendingStrokeEdit = useCallback(() => {
@@ -288,9 +361,15 @@ export default function App() {
     []
   );
 
+  const handleFlipStrokes = (axis: 'x' | 'y') => {
+    sceneEngineRef.current?.flipSelectedStrokes(axis);
+    if (sceneEngineRef.current) {
+      setSelectedStrokes(sceneEngineRef.current.getSelectedStrokes());
+    }
+  };
+
   const handleDuplicateStrokes = () => {
-    if (!sceneEngineRef.current) return;
-    sceneEngineRef.current.duplicateSelectedStrokes();
+    sceneEngineRef.current?.duplicateSelectedStrokes();
   };
 
   const handleDeleteStrokes = () => {
@@ -299,14 +378,22 @@ export default function App() {
   };
 
   const handleFocusSelected = () => {
-    if (!sceneEngineRef.current) return;
-    sceneEngineRef.current.focusOnSelected();
+    sceneEngineRef.current?.focusOnSelected();
   };
 
   const handleCloseInspector = () => {
-    if (sceneEngineRef.current) {
-      sceneEngineRef.current.clearSelection(true);
+    sceneEngineRef.current?.clearSelection(true);
+  };
+
+  const handleEditExistingStrokes = () => {
+    const engine = sceneEngineRef.current;
+    if (!engine) return;
+    if (selectedTarget?.type === 'stroke') {
+      engine.clearSelection(true);
+      return;
     }
+    setActiveTool('select');
+    engine.selectLastStroke();
   };
 
   // Export handlers
@@ -344,103 +431,202 @@ export default function App() {
   };
 
   const isNight = theme === 'night';
-  const outerBorder = isNight ? 'border-neutral-700' : 'border-black';
-  const frameBg = isNight ? 'bg-[#0e0f14]' : 'bg-[#f4f4f4]';
-  const innerBg = isNight ? 'bg-[#121318]' : 'bg-white';
   const headerBorder = isNight ? 'border-neutral-800' : 'border-black';
+  const borderCol = isNight ? 'border-neutral-700' : 'border-black';
+  const surfaceBg = isNight ? 'bg-[#14151a] text-white' : 'bg-white text-black';
+  const hoverCol = isNight ? 'hover:bg-neutral-800' : 'hover:bg-neutral-100';
 
   return (
     <div
-      className={`w-full h-full p-2 sm:p-3 md:p-5 flex items-center justify-center ${frameBg} ${
-        isNight ? 'theme-night' : ''
-      } overflow-hidden select-none transition-colors duration-300`}
+      className={`w-full h-full flex flex-col overflow-hidden relative select-none transition-colors duration-200 ${
+        isNight ? 'theme-night bg-[#121318] text-white' : 'bg-white text-black'
+      }`}
     >
-      {/* Outer Window Frame with Large Rounded Corners & Thin Outline */}
-      <div
-        className={`w-full h-full max-w-[1720px] max-h-[1020px] ${innerBg} border ${outerBorder} rounded-[22px] sm:rounded-[28px] md:rounded-[34px] shadow-sm flex flex-col overflow-hidden relative transition-all duration-300`}
-      >
-        {/* Header (Hidden in Preview Mode) */}
-        {!isPreviewMode && (
-          <header
-            className={`h-12 border-b ${headerBorder} flex items-center justify-between px-6 shrink-0 z-20 ${
-              isNight ? 'text-white' : 'text-black'
-            }`}
-          >
-            <div className="flex items-center gap-3">
-              <h1 className="flex items-center leading-none">
-                <ExperimentalDisplayText text="3D RAWING" height={24} />
-              </h1>
+      {/* Header (Hidden in Preview Mode) */}
+      {!isPreviewMode && (
+        <header
+          className={`h-12 border-b ${headerBorder} ${surfaceBg} flex items-center justify-between px-4 sm:px-6 shrink-0 z-30`}
+        >
+          <div className="flex items-center gap-3">
+            <h1 className="flex items-center leading-none">
+              <ExperimentalDisplayText text="3D RAWING" height={24} />
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Axis Viewpoint Switcher (Axe X / Y / Z — click again to flip +/-) */}
+            <div
+              className={`h-7 rounded-full border ${borderCol} flex items-center overflow-hidden`}
+              role="group"
+              aria-label="Points de vue des axes X, Y, Z"
+            >
+              {(['x', 'y', 'z'] as const).map((axis, idx) => {
+                const isActive =
+                  activeAxisView === axis || activeAxisView === `-${axis}`;
+                const label =
+                  activeAxisView === `-${axis}`
+                    ? `-${axis.toUpperCase()}`
+                    : axis.toUpperCase();
+                return (
+                  <button
+                    key={axis}
+                    type="button"
+                    onClick={() => handleSelectAxisView(axis)}
+                    title={`Vue Axe ${axis.toUpperCase()} (cliquer à nouveau pour inverser ±${axis.toUpperCase()})`}
+                    className={`h-full px-2.5 text-[10px] font-mono-code font-semibold tracking-wider uppercase transition-colors cursor-pointer ${
+                      idx > 0 ? `border-l ${borderCol}` : ''
+                    } ${
+                      isActive
+                        ? isNight
+                          ? 'bg-white text-black'
+                          : 'bg-black text-white'
+                        : hoverCol
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="flex items-center gap-2.5 text-xs font-mono-code">
-              {selectedTarget?.type === 'stroke' ? (
-                <span className="text-[10px] tracking-wider uppercase px-2.5 py-1 rounded-full bg-blue-500/10 border border-blue-500/30 text-blue-500 font-semibold">
-                  {selectedStrokes.length > 1
-                    ? `${selectedStrokes.length} traits sélectionnés`
-                    : 'Trait 3D sélectionné'}
-                </span>
-              ) : (
-                <span className="text-[10px] uppercase tracking-wider opacity-40">
-                  {theme === 'night' ? 'Ambiance Nuit 3D' : 'Studio Blanc 3D'}
-                </span>
-              )}
-            </div>
-          </header>
-        )}
-
-        {/* Main Body */}
-        <div className="flex-1 flex overflow-hidden relative">
-          {/* Left Toolbar (Hidden in Preview Mode) */}
-          {!isPreviewMode && (
-            <LeftToolbar
-              activeTool={activeTool}
-              onSelectTool={setActiveTool}
-              canUndo={canUndo}
-              canRedo={canRedo}
-              onUndo={handleUndo}
-              onRedo={handleRedo}
-              theme={theme}
-              onToggleTheme={handleToggleTheme}
-              onTogglePreview={handleTogglePreview}
-              onOpenExport={() => setIsExportOpen(true)}
-            />
-          )}
-
-          {/* Center 3D Drawing Canvas */}
-          <main className="flex-1 h-full relative overflow-hidden">
-            <div ref={containerRef} className="w-full h-full relative" />
-
-            {/* In Preview Mode: Floating Exit Presentation Button */}
-            {isPreviewMode && (
+            {/* Independent Canvas Background Color Picker */}
+            <div ref={bgPopoverRef} className="relative">
               <button
                 type="button"
-                onClick={handleTogglePreview}
-                title="Quitter la vue finale (Échap)"
-                className="absolute top-4 right-4 z-50 flex items-center gap-2 px-4 py-2 rounded-full bg-black/90 hover:bg-black text-white text-xs font-semibold tracking-wider uppercase border border-white/25 shadow-lg cursor-pointer transition-all hover:scale-105 active:scale-95"
+                onClick={() => setIsBgPopoverOpen((v) => !v)}
+                title="Couleur de fond du canevas"
+                aria-label="Couleur de fond"
+                className={`h-7 px-2.5 rounded-full border ${borderCol} ${hoverCol} flex items-center gap-1.5 text-[10px] font-semibold tracking-wider uppercase transition-all cursor-pointer`}
               >
-                <EyeOff size={14} />
-                <span>Quitter l'Aperçu (Échap)</span>
+                <span
+                  className={`w-3.5 h-3.5 rounded-full border shrink-0 ${
+                    isNight ? 'border-white/40' : 'border-black/40'
+                  }`}
+                  style={{ backgroundColor }}
+                />
+                <span className="hidden sm:inline">Fond</span>
               </button>
-            )}
 
-            {/* Floating Draggable Right Inspecteur (Hidden in Preview Mode, hidden by default) */}
-            {!isPreviewMode && (
-              <RightPanel
-                selectedTarget={selectedTarget}
-                selectedStrokes={selectedStrokes}
-                onUpdateStrokeProperties={handleUpdateStrokeProperties}
-                onBeginStrokeEdit={handleBeginStrokeEdit}
-                onResetStrokeMaterial={handleResetStrokeMaterial}
-                onApplyMaterialToAll={handleApplyMaterialToAll}
-                onDuplicateStrokes={handleDuplicateStrokes}
-                onDeleteStrokes={handleDeleteStrokes}
-                onFocusSelected={handleFocusSelected}
-                onClose={handleCloseInspector}
-                theme={theme}
-              />
-            )}
-          </main>
-        </div>
+              {isBgPopoverOpen && (
+                <div
+                  className={`absolute right-0 top-[calc(100%+8px)] w-[228px] rounded-[16px] border ${borderCol} ${surfaceBg} shadow-2xl p-3 z-50 space-y-2.5`}
+                >
+                  <span className="text-[9px] font-bold uppercase tracking-widest opacity-60 block">
+                    Couleur de fond
+                  </span>
+
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {BG_SWATCHES.map((swatch) => {
+                      const isActive = backgroundColor.toLowerCase() === swatch.hex;
+                      return (
+                        <button
+                          key={swatch.hex}
+                          type="button"
+                          title={swatch.label}
+                          onClick={() => handleApplyBackgroundColor(swatch.hex)}
+                          className={`h-7 rounded-lg border transition-all cursor-pointer ${
+                            isActive
+                              ? 'border-blue-500 ring-2 ring-blue-500/40 scale-105'
+                              : isNight
+                              ? 'border-neutral-600 hover:border-white'
+                              : 'border-neutral-300 hover:border-black'
+                          }`}
+                          style={{ backgroundColor: swatch.hex }}
+                        />
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <label
+                      className={`w-7 h-7 rounded-lg border ${borderCol} overflow-hidden cursor-pointer relative shrink-0`}
+                      style={{ backgroundColor }}
+                      title="Choisir une couleur personnalisée"
+                    >
+                      <input
+                        type="color"
+                        value={backgroundColor}
+                        onChange={(e) => handleApplyBackgroundColor(e.target.value)}
+                        className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
+                      />
+                    </label>
+                    <input
+                      type="text"
+                      value={bgHexDraft}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setBgHexDraft(val);
+                        if (/^#?[0-9a-fA-F]{6}$/.test(val)) {
+                          handleApplyBackgroundColor(val);
+                        }
+                      }}
+                      onBlur={() => setBgHexDraft(backgroundColor)}
+                      className={`flex-1 min-w-0 h-7 px-2 rounded-lg border ${borderCol} bg-transparent text-[11px] font-mono-code focus:outline-none focus:border-blue-500 select-text`}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+      )}
+
+      {/* Main Body — Borderless Edge-to-Edge Viewport */}
+      <div className="flex-1 flex overflow-hidden relative">
+        {/* Left Toolbar (Hidden in Preview Mode) */}
+        {!isPreviewMode && (
+          <LeftToolbar
+            activeTool={activeTool}
+            onSelectTool={setActiveTool}
+            strokeCount={strokeCount}
+            isEditingStroke={selectedTarget?.type === 'stroke'}
+            onEditExistingStrokes={handleEditExistingStrokes}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
+            onTogglePreview={handleTogglePreview}
+            onOpenExport={() => setIsExportOpen(true)}
+          />
+        )}
+
+        {/* Center 3D Drawing Canvas */}
+        <main className="flex-1 h-full relative overflow-hidden">
+          <div ref={containerRef} className="w-full h-full relative" />
+
+          {/* In Preview Mode: Floating Exit Presentation Button */}
+          {isPreviewMode && (
+            <button
+              type="button"
+              onClick={handleTogglePreview}
+              title="Quitter la vue finale (Échap)"
+              className="absolute top-4 right-4 z-50 flex items-center gap-2 px-4 py-2 rounded-full bg-black/90 hover:bg-black text-white text-xs font-semibold tracking-wider uppercase border border-white/25 shadow-lg cursor-pointer transition-all hover:scale-105 active:scale-95"
+            >
+              <EyeOff size={14} />
+              <span>Quitter l'Aperçu (Échap)</span>
+            </button>
+          )}
+
+          {/* Floating Draggable Right Inspecteur (Hidden in Preview Mode) */}
+          {!isPreviewMode && (
+            <RightPanel
+              selectedTarget={selectedTarget}
+              selectedStrokes={selectedStrokes}
+              onUpdateStrokeProperties={handleUpdateStrokeProperties}
+              onBeginStrokeEdit={handleBeginStrokeEdit}
+              onResetStrokeMaterial={handleResetStrokeMaterial}
+              onApplyMaterialToAll={handleApplyMaterialToAll}
+              onFlipStrokes={handleFlipStrokes}
+              onDuplicateStrokes={handleDuplicateStrokes}
+              onDeleteStrokes={handleDeleteStrokes}
+              onFocusSelected={handleFocusSelected}
+              onClose={handleCloseInspector}
+              theme={theme}
+            />
+          )}
+        </main>
       </div>
 
       {/* Export Dialog */}
@@ -451,6 +637,8 @@ export default function App() {
         onExportOBJ={handleExportOBJ}
         onExportGLTF={handleExportGLTF}
         strokeCount={strokeCount}
+        backgroundColor={backgroundColor}
+        theme={theme}
       />
     </div>
   );

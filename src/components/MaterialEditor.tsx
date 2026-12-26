@@ -263,18 +263,69 @@ export const MaterialEditor: React.FC<MaterialEditorProps> = ({
                 onBeginEdit();
                 onSelectPreset(meta.id, getPresetDefaultParams(meta.id), undefined);
               }}
-              className={`flex items-center gap-1.5 px-2 py-1.5 rounded-[12px] border text-left transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2 py-2 rounded-[12px] border text-left transition-all cursor-pointer ${
                 isSelected
-                  ? 'border-blue-500 ring-1 ring-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                  ? isNight
+                    ? 'border-white bg-white text-black'
+                    : 'border-black bg-black text-white'
                   : `${borderMuted} hover:border-current`
               }`}
             >
-              <MaterialLineIcon preset={meta.id} size={16} />
+              <MaterialLineIcon preset={meta.id} size={15} />
               <span className="text-[10px] font-semibold truncate">{meta.label}</span>
             </button>
           );
         })}
       </div>
+
+      {/* Always-visible Nuage 3D controls when active so the volumetric effect is immediately clear */}
+      {effectivePreset === 'cloud' && !isMixedPreset && (
+        <div
+          className={`p-3 rounded-[12px] border ${borderMuted} ${
+            isNight ? 'bg-neutral-900/70' : 'bg-white'
+          } space-y-2.5`}
+        >
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-1.5">
+              <MaterialLineIcon preset="cloud" size={14} />
+              <span className="text-[10px] font-bold uppercase tracking-wider">
+                Effet Nuage 3D
+              </span>
+            </div>
+            <p className="text-[10px] opacity-75 leading-snug">
+              Gonfle le maillage en volutes cotonneuses 3D.
+            </p>
+          </div>
+
+          {renderSliderRow(
+            'Gonflant',
+            effectiveParams.cloudPuffiness,
+            0.0,
+            1.0,
+            0.02,
+            (v) => `${Math.round(v * 100)}%`,
+            'cloudPuffiness'
+          )}
+          {renderSliderRow(
+            'Densité',
+            effectiveParams.cloudDensity,
+            0.2,
+            3.0,
+            0.05,
+            (v) => `${v.toFixed(2)}`,
+            'cloudDensity'
+          )}
+          {renderSliderRow(
+            'Échelle',
+            effectiveParams.cloudScale,
+            0.4,
+            3.0,
+            0.05,
+            (v) => `${v.toFixed(2)}`,
+            'cloudScale'
+          )}
+        </div>
+      )}
 
       {/* Custom Saved Presets */}
       {customPresets.length > 0 && (
@@ -339,7 +390,9 @@ export const MaterialEditor: React.FC<MaterialEditorProps> = ({
                   }}
                   className={`group flex items-center justify-between gap-1 p-1.5 rounded-[10px] border transition-all cursor-pointer ${
                     isSelected
-                      ? 'border-blue-500 ring-1 ring-blue-500 bg-blue-500/10'
+                      ? isNight
+                        ? 'border-white bg-white text-black'
+                        : 'border-black bg-black text-white'
                       : `${borderMuted} hover:border-current`
                   }`}
                 >

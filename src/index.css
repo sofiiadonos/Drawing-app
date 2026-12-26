@@ -17,10 +17,10 @@
 }
 
 .font-display {
-  font-family: 'Syne', 'Plus Jakarta Sans', system-ui, sans-serif;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  text-transform: lowercase;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   font-synthesis: none;
 }
 

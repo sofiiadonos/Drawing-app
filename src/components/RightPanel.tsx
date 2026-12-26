@@ -1,20 +1,20 @@
 /**
  * @file RightPanel.tsx
  * Floating, Draggable Right Inspecteur Card for 3D RAWING.
- * Features:
- *  - Hidden by default; opens automatically after drawing a stroke or clicking a stroke.
- *  - Draggable via header grip (GripHorizontal) within viewport bounds.
- *  - Stroke Inspector:
- *     1. PINCEAUX: 8 distinct 3D brush presets with minimalist line-art SVG previews, blue active ring
- *     2. VOLUME & LISSAGE sliders (with "—" mixed-value indicator for multi-selection)
- *     3. MATÉRIAUX: MaterialEditor with minimalist line-art icons, custom presets & live sliders
- *     4. COULEURS: GradientEditor with Uni / Dégradé multi-stop bar
- *     5. Actions: Duplicate, Focus, Delete
+ * Cleanly organized into matching minimalist studio cards:
+ *  - Header: Drag handle, Inspecteur title, selection count badge, close button
+ *  - Card 1: PINCEAUX (8 distinct 3D brush presets in a crisp 4×2 grid)
+ *  - Card 2: VOLUME, LISSAGE & OPACITÉ (clean aligned sliders with tabular values)
+ *  - Card 3: MATÉRIAUX (monochrome presets, always-visible Nuage 3D controls & live PBR editor)
+ *  - Card 4: COULEURS (Uni / Dégradé multi-stop bar)
+ *  - Footer: Grouped action capsules (Miroir H/V • Dupliquer/Centrer • Supprimer)
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Copy,
+  FlipHorizontal2,
+  FlipVertical2,
   Focus,
   GripHorizontal,
   Trash2,
@@ -53,6 +53,7 @@ interface RightPanelProps {
     params: MaterialParams,
     customId?: string
   ) => void;
+  onFlipStrokes: (axis: 'x' | 'y') => void;
   onDuplicateStrokes: () => void;
   onDeleteStrokes: () => void;
   onFocusSelected: () => void;
@@ -73,8 +74,8 @@ const BRUSH_META: { id: BrushProfile; label: string; title: string }[] = [
 
 const BrushProfileIcon: React.FC<{ profile: BrushProfile }> = ({ profile }) => {
   const common = {
-    width: 40,
-    height: 16,
+    width: 36,
+    height: 15,
     viewBox: '0 0 44 16',
     fill: 'none',
     stroke: 'currentColor',
@@ -153,25 +154,36 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   onBeginStrokeEdit,
   onResetStrokeMaterial,
   onApplyMaterialToAll,
+  onFlipStrokes,
   onDuplicateStrokes,
   onDeleteStrokes,
   onFocusSelected,
   onClose,
   theme,
 }) => {
-  const isStrokeEditMode =
-    selectedTarget?.type === 'stroke' && selectedStrokes.length > 0;
-  const isOpen = isStrokeEditMode;
-
+  const isEditMode = selectedTarget?.type === 'stroke' && selectedStrokes.length > 0;
   const isNight = theme === 'night';
+
   const panelBg = isNight
     ? 'bg-[#14151a] text-white border-neutral-700'
     : 'bg-white text-black border-black';
-  const subBg = isNight
-    ? 'bg-[#1b1d24] border-neutral-800'
-    : 'bg-neutral-50 border-black';
-  const borderLine = isNight ? 'border-neutral-800' : 'border-black';
+  const chromeBg = isNight
+    ? 'bg-[#191b22] border-neutral-800'
+    : 'bg-neutral-50/90 border-neutral-200';
+  const cardClass = isNight
+    ? 'rounded-[16px] border border-neutral-800 bg-[#191b22]/70 p-3.5'
+    : 'rounded-[16px] border border-neutral-200/90 bg-neutral-50/75 p-3.5';
   const borderMuted = isNight ? 'border-neutral-700' : 'border-neutral-300';
+  const capsuleClass = `flex items-center gap-0.5 p-1 rounded-full border ${borderMuted} ${
+    isNight ? 'bg-[#14151a]' : 'bg-white'
+  }`;
+  const hoverBtn = isNight ? 'hover:bg-neutral-800' : 'hover:bg-neutral-200/70';
+  const activeTile = isNight
+    ? 'border-white bg-white text-black'
+    : 'border-black bg-black text-white';
+  const inactiveTile = isNight
+    ? 'border-neutral-700 hover:border-neutral-500 text-neutral-200'
+    : 'border-neutral-300 hover:border-black text-neutral-800';
 
   // Draggable floating card offset
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -208,14 +220,13 @@ export const RightPanel: React.FC<RightPanelProps> = ({
 
   // Compute unified or mixed stroke properties across selection
   const resolved = useMemo(() => {
-    if (selectedStrokes.length === 0) {
-      return null;
-    }
+    if (selectedStrokes.length === 0) return null;
 
     const first = selectedStrokes[0];
     let profile: BrushProfile | 'mixed' = first.profile;
     let volume: number | 'mixed' = first.volume;
     let smoothing: number | 'mixed' = first.smoothing;
+    let transparency: number | 'mixed' = first.transparency;
     let materialPreset: MaterialPreset | 'mixed' = first.materialPreset;
     let materialParams: MaterialParams | 'mixed' = first.materialParams;
     let customPresetId: string | undefined = first.customPresetId;
@@ -227,6 +238,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
       if (volume !== 'mixed' && Math.abs(s.volume - volume) > 0.005) volume = 'mixed';
       if (smoothing !== 'mixed' && Math.abs(s.smoothing - smoothing) > 0.005)
         smoothing = 'mixed';
+      if (transparency !== 'mixed' && Math.abs(s.transparency - transparency) > 0.005)
+        transparency = 'mixed';
       if (materialPreset !== 'mixed' && s.materialPreset !== materialPreset)
         materialPreset = 'mixed';
       if (
@@ -248,6 +261,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
       profile,
       volume,
       smoothing,
+      transparency,
       materialPreset,
       materialParams,
       customPresetId,
@@ -255,13 +269,29 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     };
   }, [selectedStrokes]);
 
-  if (!isOpen) return null;
+  if (!isEditMode || !resolved) return null;
 
-  const handleStrokePropChange = (
-    props: Partial<StrokeProperties>,
-    commitHistory: boolean
-  ) => {
+  const selectionLabel =
+    selectedStrokes.length > 1 ? `${selectedStrokes.length} traits` : '1 trait';
+
+  const handlePropChange = (props: Partial<StrokeProperties>, commitHistory: boolean) => {
     onUpdateStrokeProperties(props, commitHistory);
+  };
+
+  const handleOpacityChange = (nextOpacity: number, commitHistory: boolean) => {
+    const baseParams =
+      resolved.materialParams === 'mixed'
+        ? getPresetDefaultParams(
+            resolved.materialPreset === 'mixed' ? 'standard' : resolved.materialPreset
+          )
+        : resolved.materialParams;
+    handlePropChange(
+      {
+        transparency: nextOpacity,
+        materialParams: { ...baseParams, opacity: nextOpacity },
+      },
+      commitHistory
+    );
   };
 
   return (
@@ -269,9 +299,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
       style={{
         transform: `translate(${dragOffset.x}px, ${dragOffset.y}px)`,
       }}
-      className={`fixed top-16 right-4 w-[305px] sm:w-[335px] max-h-[calc(100vh-110px)] rounded-[22px] border ${panelBg} flex flex-col z-40 shadow-2xl overflow-hidden select-none`}
+      className={`fixed top-16 right-4 w-[308px] sm:w-[336px] max-h-[calc(100vh-88px)] rounded-[22px] border ${panelBg} flex flex-col z-40 shadow-2xl overflow-hidden select-none`}
     >
-      {/* Draggable Floating Card Header */}
+      {/* Draggable Header */}
       <div
         onPointerDown={(e) => {
           if ((e.target as HTMLElement).closest('button')) return;
@@ -283,246 +313,264 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             oy: dragOffset.y,
           };
         }}
-        className={`flex items-center justify-between px-4 py-3 border-b ${subBg} shrink-0 cursor-grab active:cursor-grabbing`}
+        className={`flex items-center justify-between px-4 py-3 border-b ${chromeBg} shrink-0 cursor-grab active:cursor-grabbing`}
       >
         <div className="flex items-center gap-2 min-w-0">
-          <GripHorizontal size={14} className="opacity-45 shrink-0" />
+          <GripHorizontal size={14} className="opacity-40 shrink-0" />
           <ExperimentalDisplayText text="Inspecteur" height={18} />
-          {isStrokeEditMode && (
-            <span className="text-[9px] px-1.5 py-0.5 rounded-full border border-current/30 font-mono-code shrink-0">
-              {selectedStrokes.length > 1
-                ? `${selectedStrokes.length} traits`
-                : '1 trait'}
-            </span>
-          )}
+          <span
+            className={`text-[9px] px-2 py-0.5 rounded-full border ${borderMuted} font-mono-code opacity-80 shrink-0`}
+          >
+            {selectionLabel}
+          </span>
         </div>
 
         <button
           type="button"
           onClick={onClose}
           title="Fermer (Échap ou clic dans le vide)"
-          className="w-6 h-6 rounded-full flex items-center justify-center hover:opacity-70 transition-opacity cursor-pointer"
+          aria-label="Fermer l'inspecteur"
+          className={`w-7 h-7 rounded-full flex items-center justify-center ${hoverBtn} transition-colors cursor-pointer`}
         >
-          <X size={15} strokeWidth={2} />
+          <X size={14} strokeWidth={2} />
         </button>
       </div>
 
-      {/* STROKE INSPECTOR BODY */}
-      {isStrokeEditMode && resolved && (
-        <>
-          <div className="flex-1 overflow-y-auto">
-            {/* 1. PINCEAUX (8 distinct 3D stroke profile styles with minimalist SVG previews) */}
-            <section className={`px-4 py-3.5 border-b ${borderLine}`}>
-              <div className="flex items-center justify-between mb-2.5">
-                <label className="flex items-center">
-                  <ExperimentalDisplayText text="Pinceaux" height={16} />
-                </label>
-                {resolved.profile === 'mixed' && (
-                  <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded border border-current/30 opacity-75">
-                    —
-                  </span>
-                )}
-              </div>
-
-              <div className="grid grid-cols-4 gap-1.5">
-                {BRUSH_META.map((b) => {
-                  const isActive = resolved.profile === b.id;
-                  return (
-                    <button
-                      key={b.id}
-                      type="button"
-                      title={b.title}
-                      onClick={() => {
-                        onBeginStrokeEdit();
-                        handleStrokePropChange({ profile: b.id }, true);
-                      }}
-                      className={`py-1.5 px-1 rounded-[12px] border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
-                        isActive
-                          ? 'border-blue-500 ring-1 ring-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                          : `${borderMuted} hover:border-current`
-                      }`}
-                    >
-                      <BrushProfileIcon profile={b.id} />
-                      <span className="text-[9px] font-semibold leading-tight">{b.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* 2. VOLUME & LISSAGE */}
-            <section className={`px-4 py-3.5 border-b ${borderLine} space-y-3`}>
-              <div>
-                <div className="flex justify-between items-center mb-1">
-                  <label className="flex items-center">
-                    <ExperimentalDisplayText text="Volume" height={16} />
-                  </label>
-                  <span className="text-[10px] opacity-75 font-mono-code">
-                    {resolved.volume === 'mixed'
-                      ? '—'
-                      : resolved.volume.toFixed(2)}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="0.04"
-                  max="0.80"
-                  step="0.01"
-                  value={resolved.volume === 'mixed' ? 0.22 : resolved.volume}
-                  onPointerDown={() => {
-                    onBeginStrokeEdit();
-                  }}
-                  onChange={(e) =>
-                    handleStrokePropChange(
-                      { volume: parseFloat(e.target.value) },
-                      false
-                    )
-                  }
-                  onPointerUp={() => handleStrokePropChange({}, true)}
-                  className="minimal-slider"
-                />
-              </div>
-
-              <div>
-                <div className="flex justify-between items-center mb-1">
-                  <label className="flex items-center">
-                    <ExperimentalDisplayText text="Lissage" height={16} />
-                  </label>
-                  <span className="text-[10px] opacity-75 font-mono-code">
-                    {resolved.smoothing === 'mixed'
-                      ? '—'
-                      : `${Math.round(resolved.smoothing * 100)}%`}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="0.0"
-                  max="1.0"
-                  step="0.02"
-                  value={resolved.smoothing === 'mixed' ? 0.45 : resolved.smoothing}
-                  onPointerDown={() => {
-                    onBeginStrokeEdit();
-                  }}
-                  onChange={(e) =>
-                    handleStrokePropChange(
-                      { smoothing: parseFloat(e.target.value) },
-                      false
-                    )
-                  }
-                  onPointerUp={() => handleStrokePropChange({}, true)}
-                  className="minimal-slider"
-                />
-              </div>
-            </section>
-
-            {/* 3. MATÉRIAUX (Minimalist Line-Art Icons + Editable Parameters) */}
-            <section className={`px-4 py-3.5 border-b ${borderLine}`}>
-              <MaterialEditor
-                preset={resolved.materialPreset}
-                params={resolved.materialParams}
-                customPresetId={resolved.customPresetId}
-                theme={theme}
-                showApplyToAll={selectedStrokes.length > 0}
-                onBeginEdit={() => {
-                  onBeginStrokeEdit();
-                }}
-                onSelectPreset={(preset, params, customId) => {
-                  handleStrokePropChange(
-                    {
-                      materialPreset: preset,
-                      materialParams: params,
-                      transparency: params.opacity,
-                      customPresetId: customId,
-                    },
-                    true
-                  );
-                }}
-                onChangeParams={(partial, commit) => {
-                  const baseParams =
-                    resolved.materialParams === 'mixed'
-                      ? getPresetDefaultParams(
-                          resolved.materialPreset === 'mixed'
-                            ? 'standard'
-                            : resolved.materialPreset
-                        )
-                      : resolved.materialParams;
-
-                  const merged: MaterialParams = { ...baseParams, ...partial };
-                  handleStrokePropChange(
-                    {
-                      materialParams: merged,
-                      transparency: merged.opacity,
-                      customPresetId: undefined,
-                    },
-                    commit
-                  );
-                }}
-                onResetPreset={onResetStrokeMaterial}
-                onApplyToAll={() => {
-                  const p =
-                    resolved.materialPreset === 'mixed'
-                      ? 'standard'
-                      : resolved.materialPreset;
-                  const mp =
-                    resolved.materialParams === 'mixed'
-                      ? getPresetDefaultParams(p)
-                      : resolved.materialParams;
-                  onApplyMaterialToAll(p, mp, resolved.customPresetId);
-                }}
-              />
-            </section>
-
-            {/* 4. COULEURS (Uni & Dégradé Multi-Stop) */}
-            <section className="px-4 py-3.5">
-              <GradientEditor
-                value={resolved.colorSettings}
-                theme={theme}
-                onBeginEdit={() => {
-                  onBeginStrokeEdit();
-                }}
-                onChange={(nextColorSettings, commit) => {
-                  handleStrokePropChange({ colorSettings: nextColorSettings }, commit);
-                }}
-              />
-            </section>
+      {/* Organized Card Stack Body */}
+      <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+        {/* Card 1: PINCEAUX */}
+        <section className={cardClass}>
+          <div className="flex items-center justify-between mb-2.5">
+            <ExperimentalDisplayText text="Pinceaux" height={16} />
+            {resolved.profile === 'mixed' && (
+              <span className={`text-[10px] font-mono-code px-1.5 py-0.5 rounded border ${borderMuted} opacity-75`}>
+                —
+              </span>
+            )}
           </div>
 
-          {/* Bottom Actions (for selected strokes) */}
-          {isStrokeEditMode && (
-            <div
-              className={`p-3.5 border-t ${subBg} flex items-center justify-between gap-2 shrink-0`}
-            >
-              <button
-                type="button"
-                onClick={onDuplicateStrokes}
-                title="Dupliquer la sélection"
-                className={`flex-1 h-8 rounded-lg border ${borderMuted} hover:border-current flex items-center justify-center gap-1.5 text-[10px] font-bold tracking-wider uppercase hover:opacity-80 cursor-pointer transition-colors`}
-              >
-                <Copy size={12} />
-                <span>Dupliquer</span>
-              </button>
+          <div className="grid grid-cols-4 gap-1.5">
+            {BRUSH_META.map((b) => {
+              const isActive = resolved.profile === b.id;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  title={b.title}
+                  onClick={() => {
+                    onBeginStrokeEdit();
+                    handlePropChange({ profile: b.id }, true);
+                  }}
+                  className={`py-2 px-1 rounded-[12px] border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                    isActive ? activeTile : inactiveTile
+                  }`}
+                >
+                  <BrushProfileIcon profile={b.id} />
+                  <span className="text-[9px] font-semibold leading-none">{b.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
-              <button
-                type="button"
-                onClick={onFocusSelected}
-                title="Centrer la caméra sur la sélection"
-                className={`w-8 h-8 rounded-lg border ${borderMuted} hover:border-current flex items-center justify-center hover:opacity-80 cursor-pointer transition-colors`}
-              >
-                <Focus size={13} />
-              </button>
-
-              <button
-                type="button"
-                onClick={onDeleteStrokes}
-                title="Supprimer (Suppr)"
-                className="w-8 h-8 rounded-lg border border-red-400 text-red-500 hover:bg-red-500/10 flex items-center justify-center cursor-pointer transition-colors"
-              >
-                <Trash2 size={13} />
-              </button>
+        {/* Card 2: VOLUME, LISSAGE & OPACITÉ */}
+        <section className={`${cardClass} space-y-3`}>
+          <div>
+            <div className="flex justify-between items-center mb-1">
+              <ExperimentalDisplayText text="Volume" height={16} />
+              <span className="text-[10px] opacity-70 font-mono-code tabular-nums">
+                {resolved.volume === 'mixed' ? '—' : resolved.volume.toFixed(2)}
+              </span>
             </div>
-          )}
-        </>
-      )}
+            <input
+              type="range"
+              min="0.04"
+              max="0.80"
+              step="0.01"
+              value={resolved.volume === 'mixed' ? 0.22 : Math.min(0.8, resolved.volume)}
+              onPointerDown={onBeginStrokeEdit}
+              onChange={(e) =>
+                handlePropChange({ volume: parseFloat(e.target.value) }, false)
+              }
+              onPointerUp={() => handlePropChange({}, true)}
+              className="minimal-slider"
+            />
+          </div>
+
+          <div>
+            <div className="flex justify-between items-center mb-1">
+              <ExperimentalDisplayText text="Lissage" height={16} />
+              <span className="text-[10px] opacity-70 font-mono-code tabular-nums">
+                {resolved.smoothing === 'mixed'
+                  ? '—'
+                  : `${Math.round(resolved.smoothing * 100)}%`}
+              </span>
+            </div>
+            <input
+              type="range"
+              min="0.0"
+              max="1.0"
+              step="0.02"
+              value={resolved.smoothing === 'mixed' ? 0.45 : resolved.smoothing}
+              onPointerDown={onBeginStrokeEdit}
+              onChange={(e) =>
+                handlePropChange({ smoothing: parseFloat(e.target.value) }, false)
+              }
+              onPointerUp={() => handlePropChange({}, true)}
+              className="minimal-slider"
+            />
+          </div>
+
+          <div>
+            <div className="flex justify-between items-center mb-1">
+              <ExperimentalDisplayText text="Opacité" height={16} />
+              <span className="text-[10px] opacity-70 font-mono-code tabular-nums">
+                {resolved.transparency === 'mixed'
+                  ? '—'
+                  : `${Math.round(resolved.transparency * 100)}%`}
+              </span>
+            </div>
+            <input
+              type="range"
+              min="0.05"
+              max="1.0"
+              step="0.01"
+              value={resolved.transparency === 'mixed' ? 1 : resolved.transparency}
+              onPointerDown={onBeginStrokeEdit}
+              onChange={(e) => handleOpacityChange(parseFloat(e.target.value), false)}
+              onPointerUp={() => handlePropChange({}, true)}
+              className="minimal-slider"
+            />
+          </div>
+        </section>
+
+        {/* Card 3: MATÉRIAUX (with Nuage 3D controls) */}
+        <section className={cardClass}>
+          <MaterialEditor
+            preset={resolved.materialPreset}
+            params={resolved.materialParams}
+            customPresetId={resolved.customPresetId}
+            theme={theme}
+            showApplyToAll={selectedStrokes.length > 0}
+            onBeginEdit={onBeginStrokeEdit}
+            onSelectPreset={(preset, params, customId) => {
+              handlePropChange(
+                {
+                  materialPreset: preset,
+                  materialParams: params,
+                  transparency: params.opacity,
+                  customPresetId: customId,
+                },
+                true
+              );
+            }}
+            onChangeParams={(partial, commit) => {
+              const baseParams =
+                resolved.materialParams === 'mixed'
+                  ? getPresetDefaultParams(
+                      resolved.materialPreset === 'mixed'
+                        ? 'standard'
+                        : resolved.materialPreset
+                    )
+                  : resolved.materialParams;
+
+              const merged: MaterialParams = { ...baseParams, ...partial };
+              handlePropChange(
+                {
+                  materialParams: merged,
+                  transparency: merged.opacity,
+                  customPresetId: undefined,
+                },
+                commit
+              );
+            }}
+            onResetPreset={onResetStrokeMaterial}
+            onApplyToAll={() => {
+              const p =
+                resolved.materialPreset === 'mixed'
+                  ? 'standard'
+                  : resolved.materialPreset;
+              const mp =
+                resolved.materialParams === 'mixed'
+                  ? getPresetDefaultParams(p)
+                  : resolved.materialParams;
+              onApplyMaterialToAll(p, mp, resolved.customPresetId);
+            }}
+          />
+        </section>
+
+        {/* Card 4: COULEURS */}
+        <section className={cardClass}>
+          <GradientEditor
+            value={resolved.colorSettings}
+            theme={theme}
+            onBeginEdit={onBeginStrokeEdit}
+            onChange={(nextColorSettings, commit) => {
+              handlePropChange({ colorSettings: nextColorSettings }, commit);
+            }}
+          />
+        </section>
+      </div>
+
+      {/* Grouped Footer Actions matching LeftToolbar capsules */}
+      <div
+        className={`px-3 py-2.5 border-t ${chromeBg} flex items-center justify-between gap-2 shrink-0`}
+      >
+        {/* Group 1: Transformation (Mirror H / V) */}
+        <div role="group" aria-label="Miroir" className={capsuleClass}>
+          <button
+            type="button"
+            onClick={() => onFlipStrokes('x')}
+            title="Miroir horizontal"
+            aria-label="Miroir horizontal"
+            className={`w-8 h-8 rounded-full flex items-center justify-center ${hoverBtn} active:scale-95 transition-all cursor-pointer`}
+          >
+            <FlipHorizontal2 size={14} strokeWidth={1.8} />
+          </button>
+          <button
+            type="button"
+            onClick={() => onFlipStrokes('y')}
+            title="Miroir vertical"
+            aria-label="Miroir vertical"
+            className={`w-8 h-8 rounded-full flex items-center justify-center ${hoverBtn} active:scale-95 transition-all cursor-pointer`}
+          >
+            <FlipVertical2 size={14} strokeWidth={1.8} />
+          </button>
+        </div>
+
+        {/* Group 2: Dupliquer / Centrer */}
+        <div role="group" aria-label="Actions sur la sélection" className={`flex-1 ${capsuleClass} justify-between`}>
+          <button
+            type="button"
+            onClick={onDuplicateStrokes}
+            title="Dupliquer la sélection (Ctrl+D)"
+            className={`flex-1 h-8 px-2.5 rounded-full flex items-center justify-center gap-1.5 text-[10px] font-semibold tracking-wider uppercase ${hoverBtn} active:scale-95 transition-all cursor-pointer`}
+          >
+            <Copy size={12} strokeWidth={1.8} />
+            <span>Dupliquer</span>
+          </button>
+          <button
+            type="button"
+            onClick={onFocusSelected}
+            title="Centrer la caméra sur la sélection"
+            aria-label="Centrer la caméra"
+            className={`w-8 h-8 rounded-full flex items-center justify-center ${hoverBtn} active:scale-95 transition-all cursor-pointer shrink-0`}
+          >
+            <Focus size={14} strokeWidth={1.8} />
+          </button>
+        </div>
+
+        {/* Group 3: Supprimer */}
+        <button
+          type="button"
+          onClick={onDeleteStrokes}
+          title="Supprimer (Suppr)"
+          aria-label="Supprimer"
+          className="w-10 h-10 rounded-full border border-red-400/80 text-red-500 hover:bg-red-500/10 flex items-center justify-center active:scale-95 cursor-pointer transition-all shrink-0"
+        >
+          <Trash2 size={14} strokeWidth={1.8} />
+        </button>
+      </div>
     </aside>
   );
 };

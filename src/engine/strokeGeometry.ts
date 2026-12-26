@@ -18,8 +18,15 @@
  */
 
 import * as THREE from 'three';
-import { BrushProfile, ColorSettings, RawStrokePoint } from '../types';
+import {
+  BrushProfile,
+  ColorSettings,
+  MaterialParams,
+  MaterialPreset,
+  RawStrokePoint,
+} from '../types';
 import { evaluateColorSettingsAt } from '../utils/color';
+import { applyCloudDisplacement } from './shapeAndText';
 
 const _tmpColor = new THREE.Color();
 const FIXED_NIB_AXIS = new THREE.Vector3(Math.SQRT1_2, Math.SQRT1_2, 0).normalize();
@@ -375,7 +382,8 @@ export function buildStrokeGeometryFromData(
   profile: BrushProfile,
   smoothing: number,
   colorSettings: ColorSettings,
-  isHitGeometry: boolean = false
+  isHitGeometry: boolean = false,
+  cloudConfig?: { preset: MaterialPreset; params: MaterialParams }
 ): { geometry: THREE.BufferGeometry; sampledPoints: THREE.Vector3[] } {
   // Resample & smooth raw input points
   const spacing = isHitGeometry ? Math.max(0.18, radius * 0.6) : Math.max(0.06, radius * 0.35);
@@ -633,6 +641,11 @@ export function buildStrokeGeometryFromData(
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(vertexColors, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(vertexUvs, 2));
   geometry.setIndex(indices);
+
+  if (!isHitGeometry && cloudConfig) {
+    applyCloudDisplacement(geometry, cloudConfig.preset, cloudConfig.params, radius * 1.4);
+  }
+
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
 
@@ -646,7 +659,8 @@ export function buildStrokeGeometryFromData(
  */
 export function updateStrokeGeometryColors(
   geometry: THREE.BufferGeometry,
-  colorSettings: ColorSettings
+  colorSettings: ColorSettings,
+  isSolidShape: boolean = false
 ): void {
   const uvAttr = geometry.getAttribute('uv');
   let colorAttr = geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
@@ -662,9 +676,13 @@ export function updateStrokeGeometryColors(
   for (let i = 0; i < uvAttr.count; i++) {
     const u = uvAttr.getX(i);
     const v = uvAttr.getY(i);
-    const angle = v * Math.PI * 2;
-    const tColor =
-      colorSettings.direction === 'width' ? 0.5 + 0.5 * Math.cos(angle) : u;
+    let tColor: number;
+    if (isSolidShape) {
+      tColor = colorSettings.direction === 'width' ? u : v;
+    } else {
+      const angle = v * Math.PI * 2;
+      tColor = colorSettings.direction === 'width' ? 0.5 + 0.5 * Math.cos(angle) : u;
+    }
     evaluateColorSettingsAt(colorSettings, tColor, _tmpColor);
     colorAttr.setXYZ(i, _tmpColor.r, _tmpColor.g, _tmpColor.b);
   }

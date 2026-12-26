@@ -1,13 +1,14 @@
 /**
  * @file ExportModal.tsx
- * Modal dialog for exporting the 3D drawing as:
- *  - High-res PNG image (opaque or transparent background)
+ * Modal dialog for exporting the 3D drawing in full color as:
+ *  - High-res PNG image (selected background color or transparent)
  *  - Binary GLB / GLTF 2.0 model (preserving vertex colors & PBR materials)
- *  - Wavefront OBJ 3D model
+ *  - Wavefront OBJ 3D model (with per-vertex sRGB color data)
  */
 
 import React, { useState } from 'react';
 import { X, Image as ImageIcon, Box, Layers, Download, Check } from 'lucide-react';
+import { ThemeMode } from '../types';
 import { ExperimentalDisplayText } from './ExperimentalDisplayText';
 
 interface ExportModalProps {
@@ -17,6 +18,8 @@ interface ExportModalProps {
   onExportOBJ: () => void;
   onExportGLTF: () => Promise<void>;
   strokeCount: number;
+  backgroundColor: string;
+  theme: ThemeMode;
 }
 
 export const ExportModal: React.FC<ExportModalProps> = ({
@@ -26,6 +29,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onExportOBJ,
   onExportGLTF,
   strokeCount,
+  backgroundColor,
+  theme,
 }) => {
   const [exportType, setExportType] = useState<'png' | 'glb' | 'obj'>('png');
   const [transparentBg, setTransparentBg] = useState(false);
@@ -33,6 +38,21 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [isExporting, setIsExporting] = useState(false);
 
   if (!isOpen) return null;
+
+  const isNight = theme === 'night';
+  const modalBg = isNight
+    ? 'bg-[#14151a] text-white border-neutral-700'
+    : 'bg-white text-black border-black';
+  const cardBg = isNight
+    ? 'bg-neutral-800/60 border-neutral-700'
+    : 'bg-neutral-50 border-neutral-200';
+  const borderLine = isNight ? 'border-neutral-800' : 'border-black';
+  const activeCard = isNight
+    ? 'border-white bg-neutral-800 ring-1 ring-white'
+    : 'border-black bg-neutral-50 ring-1 ring-black';
+  const inactiveCard = isNight
+    ? 'border-neutral-700 hover:border-neutral-500'
+    : 'border-neutral-300 hover:border-black/50';
 
   const handleDownload = async () => {
     setIsExporting(true);
@@ -52,17 +72,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 select-none">
-      <div className="w-[430px] max-w-[94vw] bg-white border border-black rounded-[24px] shadow-2xl overflow-hidden flex flex-col text-black">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 select-none">
+      <div
+        className={`w-[440px] max-w-[94vw] border rounded-[24px] shadow-2xl overflow-hidden flex flex-col ${modalBg}`}
+      >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-black">
+        <div className={`flex items-center justify-between px-6 py-4 border-b ${borderLine}`}>
           <h2 className="flex items-center leading-none">
             <ExperimentalDisplayText text="Exporter le dessin" height={20} />
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-neutral-100 transition-colors cursor-pointer"
+            className="w-7 h-7 rounded-full flex items-center justify-center hover:opacity-70 transition-opacity cursor-pointer"
           >
             <X size={16} />
           </button>
@@ -76,15 +98,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               type="button"
               onClick={() => setExportType('png')}
               className={`p-3 rounded-[16px] border flex flex-col items-center gap-2 cursor-pointer transition-all ${
-                exportType === 'png'
-                  ? 'border-black bg-neutral-50 shadow-sm ring-1 ring-black'
-                  : 'border-neutral-300 hover:border-black/50'
+                exportType === 'png' ? activeCard : inactiveCard
               }`}
             >
               <ImageIcon size={20} strokeWidth={1.7} />
               <div className="text-center">
                 <span className="text-xs font-bold block">Image PNG</span>
-                <span className="text-[9px] text-neutral-500">Rendu 2D HD</span>
+                <span className="text-[9px] opacity-60">Couleurs & fond</span>
               </div>
             </button>
 
@@ -92,15 +112,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               type="button"
               onClick={() => setExportType('glb')}
               className={`p-3 rounded-[16px] border flex flex-col items-center gap-2 cursor-pointer transition-all ${
-                exportType === 'glb'
-                  ? 'border-black bg-neutral-50 shadow-sm ring-1 ring-black'
-                  : 'border-neutral-300 hover:border-black/50'
+                exportType === 'glb' ? activeCard : inactiveCard
               }`}
             >
               <Layers size={20} strokeWidth={1.7} />
               <div className="text-center">
                 <span className="text-xs font-bold block">GLB / GLTF</span>
-                <span className="text-[9px] text-neutral-500">Couleurs & PBR</span>
+                <span className="text-[9px] opacity-60">Couleurs & PBR</span>
               </div>
             </button>
 
@@ -108,59 +126,83 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               type="button"
               onClick={() => setExportType('obj')}
               className={`p-3 rounded-[16px] border flex flex-col items-center gap-2 cursor-pointer transition-all ${
-                exportType === 'obj'
-                  ? 'border-black bg-neutral-50 shadow-sm ring-1 ring-black'
-                  : 'border-neutral-300 hover:border-black/50'
+                exportType === 'obj' ? activeCard : inactiveCard
               }`}
             >
               <Box size={20} strokeWidth={1.7} />
               <div className="text-center">
                 <span className="text-xs font-bold block">Modèle OBJ</span>
-                <span className="text-[9px] text-neutral-500">Maillage 3D brut</span>
+                <span className="text-[9px] opacity-60">Couleurs incluses</span>
               </div>
             </button>
           </div>
 
           {/* PNG Options */}
           {exportType === 'png' && (
-            <div className="p-3.5 rounded-[14px] bg-neutral-50 border border-neutral-200 flex items-center justify-between">
-              <div>
-                <span className="text-xs font-semibold block">Arrière-plan transparent</span>
-                <span className="text-[10px] text-neutral-500">
-                  Idéal pour l'intégration graphique
-                </span>
+            <div className={`p-3.5 rounded-[14px] border ${cardBg} space-y-3`}>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`w-6 h-6 rounded-full border shrink-0 ${
+                      isNight ? 'border-neutral-600' : 'border-black/25'
+                    }`}
+                    style={{
+                      backgroundColor: transparentBg ? 'transparent' : backgroundColor,
+                      backgroundImage: transparentBg
+                        ? 'linear-gradient(45deg, #ccc 25%, transparent 25%), linear-gradient(-45deg, #ccc 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ccc 75%), linear-gradient(-45deg, transparent 75%, #ccc 75%)'
+                        : undefined,
+                      backgroundSize: transparentBg ? '8px 8px' : undefined,
+                      backgroundPosition: transparentBg
+                        ? '0 0, 0 4px, 4px -4px, -4px 0'
+                        : undefined,
+                    }}
+                  />
+                  <div>
+                    <span className="text-xs font-semibold block">
+                      Arrière-plan transparent
+                    </span>
+                    <span className="text-[10px] opacity-60 block">
+                      {transparentBg
+                        ? 'PNG détouré (canal alpha)'
+                        : `Fond inclus : ${backgroundColor.toUpperCase()}`}
+                    </span>
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={transparentBg}
+                  onChange={(e) => setTransparentBg(e.target.checked)}
+                  className="w-4 h-4 accent-blue-500 cursor-pointer rounded shrink-0"
+                />
               </div>
-              <input
-                type="checkbox"
-                checked={transparentBg}
-                onChange={(e) => setTransparentBg(e.target.checked)}
-                className="w-4 h-4 accent-black cursor-pointer rounded"
-              />
+              <p className="text-[10px] opacity-65 leading-snug">
+                Exporte le dessin complet en couleur (traits, dégradés et effets Nuage 3D).
+              </p>
             </div>
           )}
 
           {/* GLB Info */}
           {exportType === 'glb' && (
-            <div className="p-3.5 rounded-[14px] bg-neutral-50 border border-neutral-200 text-[11px] text-neutral-600 space-y-1">
+            <div className={`p-3.5 rounded-[14px] border ${cardBg} text-[11px] space-y-1`}>
               <div className="flex justify-between">
-                <span>Nombre de traits :</span>
+                <span className="opacity-75">Nombre d'objets :</span>
                 <span className="font-mono-code font-bold">{strokeCount}</span>
               </div>
-              <p className="text-[10px] text-neutral-500 pt-1">
-                Fichier binaire GLTF 2.0 (.glb) conservant les dégradés par sommet (vertex colors) et les matériaux PBR pour Blender, Unity ou le web.
+              <p className="text-[10px] opacity-65 pt-1 leading-snug">
+                Fichier binaire GLTF 2.0 (.glb) conservant toutes les couleurs, dégradés par sommet et matériaux PBR pour Blender, Unity ou le web.
               </p>
             </div>
           )}
 
           {/* OBJ Info */}
           {exportType === 'obj' && (
-            <div className="p-3.5 rounded-[14px] bg-neutral-50 border border-neutral-200 text-[11px] text-neutral-600 space-y-1">
+            <div className={`p-3.5 rounded-[14px] border ${cardBg} text-[11px] space-y-1`}>
               <div className="flex justify-between">
-                <span>Nombre de traits :</span>
+                <span className="opacity-75">Nombre d'objets :</span>
                 <span className="font-mono-code font-bold">{strokeCount}</span>
               </div>
-              <p className="text-[10px] text-neutral-500 pt-1">
-                Fichier Wavefront .obj avec coordonnées 3D, normales lissées et groupes d'objets.
+              <p className="text-[10px] opacity-65 pt-1 leading-snug">
+                Fichier Wavefront .obj avec coordonnées 3D, normales lissées, groupes d'objets et couleurs par sommet (RGB sRGB).
               </p>
             </div>
           )}
@@ -170,10 +212,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             type="button"
             onClick={handleDownload}
             disabled={strokeCount === 0 || isExporting}
-            className={`w-full h-11 rounded-[14px] border border-black flex items-center justify-center gap-2 text-xs font-bold tracking-widest uppercase transition-all ${
+            className={`w-full h-11 rounded-[14px] border flex items-center justify-center gap-2 text-xs font-bold tracking-widest uppercase transition-all ${
               strokeCount === 0 || isExporting
-                ? 'opacity-40 cursor-not-allowed bg-neutral-100'
-                : 'bg-black text-white hover:bg-neutral-800 active:scale-98 cursor-pointer'
+                ? 'opacity-40 cursor-not-allowed border-neutral-400'
+                : isNight
+                ? 'bg-white text-black border-white hover:bg-neutral-200 cursor-pointer'
+                : 'bg-black text-white border-black hover:bg-neutral-800 cursor-pointer'
             }`}
           >
             {hasExported ? (
