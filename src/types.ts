@@ -62,7 +62,6 @@ export interface TextSettings {
 
 export type MaterialPreset =
   | 'matte'
-  | 'glossy'
   | 'metallic'
   | 'glass'
   | 'cloud'

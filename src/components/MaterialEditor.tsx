@@ -78,14 +78,6 @@ const MaterialLineIcon: React.FC<{
           <path d="M8.5 17.5h7" />
         </svg>
       );
-    case 'glossy':
-      return (
-        <svg {...common} aria-hidden="true">
-          <circle cx="11.5" cy="12.5" r="8" />
-          <path d="M8 9.5a4.5 4.5 0 0 1 4.5-2" />
-          <path d="M18.5 3.5v3M17 5h3" />
-        </svg>
-      );
     case 'metallic':
       return (
         <svg {...common} aria-hidden="true">

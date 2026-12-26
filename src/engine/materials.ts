@@ -38,7 +38,6 @@ export const MATERIAL_PRESET_META: {
   description: string;
 }[] = [
   { id: 'matte', label: 'Mat', description: 'Finition mate douce sans reflet spéculaire' },
-  { id: 'glossy', label: 'Brillant', description: 'Laqué avec vernis miroir (clearcoat)' },
   { id: 'metallic', label: 'Métal', description: 'Surface métallique réfléchissante' },
   { id: 'glass', label: 'Verre', description: 'Transparent et réfractif avec épaisseur' },
   {
@@ -61,21 +60,6 @@ const DEFAULT_PARAMS_MAP: Record<MaterialPreset, MaterialParams> = {
     emissive: '#000000',
     emissiveIntensity: 0.0,
     clearcoat: 0.0,
-    sheen: 0.0,
-    cloudDensity: 1.2,
-    cloudPuffiness: 0.0,
-    cloudScale: 1.0,
-  },
-  glossy: {
-    roughness: 0.14,
-    metalness: 0.06,
-    opacity: 1.0,
-    transmission: 0.0,
-    ior: 1.5,
-    thickness: 0.5,
-    emissive: '#000000',
-    emissiveIntensity: 0.0,
-    clearcoat: 0.95,
     sheen: 0.0,
     cloudDensity: 1.2,
     cloudPuffiness: 0.0,
